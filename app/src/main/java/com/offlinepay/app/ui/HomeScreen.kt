@@ -1,0 +1,695 @@
+package com.offlinepay.app.ui
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.offlinepay.app.UssdUiState
+import com.offlinepay.app.UssdViewModel
+import com.offlinepay.app.ussd.SimOption
+import com.offlinepay.app.ussd.UssdFeature
+
+private val LightBg = Color(0xFFFAF9FF)
+private val LightCard = Color(0xFFF3F0FF)
+private val LightTile = Color(0xFFF7F5FF)
+private val LightBorder = Color(0xFFE7E2F8)
+private val InkDark = Color(0xFF1A1538)
+private val InkMuted = Color(0xFF5D5875)
+private val BrandPurple = Color(0xFF6B2CF5)
+
+@Composable
+fun HomeScreen(
+    vm: UssdViewModel,
+    onScan: () -> Unit,
+    onOpenPayFlow: (PayFlowMode) -> Unit,
+    onOpenServices: () -> Unit
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val sims by vm.sims.collectAsStateWithLifecycle()
+    val selectedSub by vm.selectedSub.collectAsStateWithLifecycle()
+
+    var showHowItWorks by remember { mutableStateOf(false) }
+    var blockedError by remember { mutableStateOf<String?>(null) }
+    var showSimPicker by remember { mutableStateOf(false) }
+    var openMenuAfterPick by remember { mutableStateOf(false) }
+    var phoneStateGranted by remember { mutableStateOf(vm.hasPhoneStatePermission()) }
+
+    val callUssd = rememberSimCaller(
+        onLaunched = { feature ->
+            blockedError = null
+            vm.recordTransactionInitiated(feature, feature.title, null)
+        },
+        onBlocked = { msg -> blockedError = msg }
+    )
+
+    fun openMenuWithSim() {
+        if (vm.needsSimChoice()) {
+            openMenuAfterPick = true
+            showSimPicker = true
+        } else {
+            vm.openMenu()
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        phoneStateGranted = vm.hasPhoneStatePermission()
+        vm.refreshSims()
+        if (vm.hasCallPermission()) openMenuWithSim() else vm.onCallPermissionDenied()
+    }
+
+    val phoneStateLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        phoneStateGranted = granted
+        if (granted && vm.needsSimChoice()) showSimPicker = true
+    }
+
+    LaunchedEffect(Unit) {
+        vm.refreshSims()
+        phoneStateGranted = vm.hasPhoneStatePermission()
+        if (!vm.simPromptShown) {
+            if (!phoneStateGranted) {
+                vm.simPromptShown = true
+                phoneStateLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+            } else if (vm.needsSimChoice()) {
+                vm.simPromptShown = true
+                showSimPicker = true
+            }
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                phoneStateGranted = vm.hasPhoneStatePermission()
+                vm.refreshSims()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(LightBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        HomeLightContent(
+            modifier = Modifier.fillMaxSize(),
+            state = state,
+            sims = sims,
+            selectedSub = selectedSub,
+            phoneStateGranted = phoneStateGranted,
+            blockedError = blockedError,
+            onOpenInfo = { showHowItWorks = true },
+            onScan = onScan,
+            onOpenServices = onOpenServices,
+            onChooseSim = {
+                openMenuAfterPick = false
+                showSimPicker = true
+            },
+            onAllowPhone = {
+                phoneStateLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+            },
+            onCallFeature = callUssd,
+            onCallMainMenu = {
+                if (vm.hasCallPermission() && vm.hasPhoneStatePermission()) {
+                    openMenuWithSim()
+                } else {
+                    permissionLauncher.launch(
+                        arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
+                    )
+                }
+            }
+        )
+    }
+
+    if (showSimPicker && sims.size > 1) {
+        SimPickerDialog(
+            title = "Choose your bank SIM",
+            sims = sims,
+            selectedSub = selectedSub,
+            showRemember = true,
+            onPick = { sim, remember ->
+                vm.selectSim(sim, remember)
+                showSimPicker = false
+                if (openMenuAfterPick) {
+                    openMenuAfterPick = false
+                    vm.openMenu()
+                }
+            },
+            onDismiss = {
+                showSimPicker = false
+                openMenuAfterPick = false
+            }
+        )
+    }
+
+    if (showHowItWorks) {
+        AlertDialog(
+            onDismissRequest = { showHowItWorks = false },
+            containerColor = Color.White,
+            titleContentColor = InkDark,
+            textContentColor = InkMuted,
+            title = { Text("How OfflinePay works", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "1. Choose Scan & Pay, Pay Mobile, Pay UPI ID, Bank Transfer, or a quick service.\n" +
+                        "2. Verify recipient details and confirm before opening your bank's USSD menu.\n" +
+                        "3. Enter your UPI PIN only inside your phone's native USSD window.\n" +
+                        "4. OfflinePay works without internet, using your bank-registered SIM.\n" +
+                        "5. If any direct shortcut is unsupported by your bank/operator, use Call *99# Main Menu."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showHowItWorks = false }) {
+                    Text("Got it", color = BrandPurple, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun HomeLightContent(
+    modifier: Modifier = Modifier,
+    state: UssdUiState,
+    sims: List<SimOption>,
+    selectedSub: Int?,
+    phoneStateGranted: Boolean,
+    blockedError: String?,
+    onOpenInfo: () -> Unit,
+    onScan: () -> Unit,
+    onOpenServices: () -> Unit,
+    onChooseSim: () -> Unit,
+    onAllowPhone: () -> Unit,
+    onCallFeature: (UssdFeature) -> Unit,
+    onCallMainMenu: () -> Unit
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        // Pinned Top Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.verticalGradient(listOf(AppColors.PurpleStart, AppColors.PurpleEnd))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    QrScanIcon(color = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = InkDark, fontWeight = FontWeight.Bold)) { append("Offline") }
+                        withStyle(SpanStyle(color = BrandPurple, fontWeight = FontWeight.Bold)) { append("Pay") }
+                    },
+                    fontSize = 22.sp
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(LightCard)
+                    .border(1.dp, LightBorder, CircleShape)
+                    .clickable(onClick = onOpenInfo),
+                contentAlignment = Alignment.Center
+            ) {
+                InfoCircleIcon(color = InkDark, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = maxHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+
+        // Hero Row (Left text + Right phone illustration)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    "UPI & Banking\nwithout Internet",
+                    color = InkDark,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 25.sp
+                )
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = InkMuted)) { append("Use your bank's ") }
+                        withStyle(SpanStyle(color = InkDark, fontWeight = FontWeight.Bold)) { append("*99#") }
+                        withStyle(SpanStyle(color = InkMuted)) { append(" (USSD)\nover mobile network.") }
+                    },
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(LightCard)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SignalBarsIcon(modifier = Modifier.size(14.dp))
+                    Text(
+                        "Works on mobile network",
+                        color = BrandPurple,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            LightHeroIllustration(modifier = Modifier.size(width = 136.dp, height = 126.dp))
+        }
+
+        // 3-Column Feature Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(LightCard)
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LightFeatureStripItem(
+                modifier = Modifier.weight(1f),
+                icon = { WifiOffIcon(color = BrandPurple, modifier = Modifier.size(17.dp)) },
+                label = "No Internet\nNeeded"
+            )
+            Box(modifier = Modifier.width(1.dp).height(24.dp).background(LightBorder))
+            LightFeatureStripItem(
+                modifier = Modifier.weight(1f),
+                icon = { ShieldCheckIcon(color = BrandPurple, modifier = Modifier.size(17.dp)) },
+                label = "Bank-Grade\nSecurity"
+            )
+            Box(modifier = Modifier.width(1.dp).height(24.dp).background(LightBorder))
+            LightFeatureStripItem(
+                modifier = Modifier.weight(1f),
+                icon = { BoltIcon(color = BrandPurple, modifier = Modifier.size(17.dp)) },
+                label = "Fast &\nReliable"
+            )
+        }
+
+        // Dual-SIM Selector (if 2+ SIMs) or permission prompt
+        if (sims.size > 1) {
+            val activeSim = sims.firstOrNull { it.subscriptionId == selectedSub }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(LightCard)
+                    .clickable(onClick = onChooseSim)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    if (activeSim != null) "Bank SIM: ${activeSim.label}" else "Dual SIM: Tap to choose your bank SIM",
+                    color = InkDark,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text("Change", color = BrandPurple, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        } else if (!phoneStateGranted) {
+            FilterChip(
+                selected = false,
+                onClick = onAllowPhone,
+                label = { Text("Using dual SIM? Allow phone access to choose SIM", fontSize = 11.5.sp) },
+                colors = FilterChipDefaults.filterChipColors(containerColor = LightCard, labelColor = InkDark)
+            )
+        }
+
+        // Subtle theme-matched divider line above Banking Services
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color(0xFFD8CEFF), Color.Transparent)
+                    )
+                )
+        )
+
+        // Banking Services Header (no All Services link)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Banking Services", color = InkDark, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
+
+        // 3x3 Grid
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LightServiceTile(
+                title = "Check\nBank Balance",
+                modifier = Modifier.weight(1f),
+                icon = { BalanceWalletIcon(color = Color(0xFF16A34A), modifier = Modifier.size(22.dp)) },
+                onClick = { onCallFeature(UssdFeature.CHECK_BALANCE) }
+            )
+            LightServiceTile(
+                title = "Pay Mobile\nNumber",
+                modifier = Modifier.weight(1f),
+                icon = { MobilePayIcon(color = BrandPurple, modifier = Modifier.size(22.dp)) },
+                onClick = { onCallFeature(UssdFeature.PAY_MOBILE) }
+            )
+            LightServiceTile(
+                title = "Pay UPI ID",
+                modifier = Modifier.weight(1f),
+                icon = { UpiArrowIcon(modifier = Modifier.size(22.dp)) },
+                onClick = { onCallFeature(UssdFeature.PAY_UPI_ID) }
+            )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LightServiceTile(
+                title = "Bank Transfer\n(A/c + IFSC)",
+                modifier = Modifier.weight(1f),
+                icon = { BankBuildingIcon(color = Color(0xFF2563EB), modifier = Modifier.size(22.dp)) },
+                onClick = { onCallFeature(UssdFeature.BANK_TRANSFER) }
+            )
+            // Center Primary Gradient Scan & Pay Tile
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(86.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.verticalGradient(listOf(AppColors.PurpleStart, AppColors.PurpleEnd)))
+                    .border(
+                        1.5.dp,
+                        Brush.linearGradient(
+                            listOf(Color(0xFFBAE6FD), Color(0xFF93C5FD), Color(0xFFE0F2FE))
+                        ),
+                        RoundedCornerShape(16.dp)
+                    )
+                    .clickable(onClick = onScan)
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                QrScanIcon(color = Color.White, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Scan & Pay",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+            LightServiceTile(
+                title = "Transaction\nHistory",
+                modifier = Modifier.weight(1f),
+                icon = { HistoryClockIcon(color = BrandPurple, modifier = Modifier.size(22.dp)) },
+                onClick = { onCallFeature(UssdFeature.TRANSACTION_HISTORY) }
+            )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LightServiceTile(
+                title = "Banking\nSettings",
+                modifier = Modifier.weight(1f),
+                icon = { GearIcon(color = Color(0xFF06B6D4), modifier = Modifier.size(22.dp)) },
+                onClick = { onCallFeature(UssdFeature.BANKING_SETTINGS) }
+            )
+            LightServiceTile(
+                title = "Manage\nUPI PIN",
+                modifier = Modifier.weight(1f),
+                icon = { PinLockIcon(color = Color(0xFFE11D48), modifier = Modifier.size(22.dp)) },
+                onClick = { onCallFeature(UssdFeature.MANAGE_UPI_PIN) }
+            )
+            LightServiceTile(
+                title = "Request\nMoney",
+                modifier = Modifier.weight(1f),
+                icon = { RequestArrowIcon(color = Color(0xFF0284C7), modifier = Modifier.size(22.dp)) },
+                onClick = { onCallFeature(UssdFeature.REQUEST_MONEY) }
+            )
+        }
+
+        // Call *99# Main Menu Card
+        val isLoading = state is UssdUiState.Loading
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White)
+                .border(1.dp, LightBorder, RoundedCornerShape(16.dp))
+                .clickable(enabled = !isLoading, onClick = onCallMainMenu)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(AppColors.Green),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PhoneIcon(color = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Column {
+                    Text(
+                        if (isLoading) "Calling *99# Main Menu…" else "Call *99# Main Menu",
+                        color = InkDark,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Use your bank's USSD service for more options.",
+                        color = InkMuted,
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+            ChevronRightIcon(color = InkMuted, modifier = Modifier.size(18.dp))
+        }
+
+        // Important Note Banner
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(LightCard)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            InfoCircleIcon(color = InkDark, modifier = Modifier.size(18.dp))
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = InkDark, fontWeight = FontWeight.Bold)) { append("Important: ") }
+                    withStyle(SpanStyle(color = InkMuted)) {
+                        append("Complete the transaction on your phone's USSD screen and confirm the status with your bank.")
+                    }
+                },
+                fontSize = 11.sp,
+                lineHeight = 14.sp
+            )
+        }
+
+        blockedError?.let { err ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFFEE2E2))
+                    .padding(12.dp)
+            ) {
+                Text(err, color = Color(0xFFB91C1C), fontSize = 12.sp)
+            }
+        }
+
+        when (val s = state) {
+            UssdUiState.Idle -> Unit
+            UssdUiState.Loading -> Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(LightCard)
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = BrandPurple)
+                Text("Waiting for the network…", color = InkDark, fontSize = 13.sp)
+            }
+            is UssdUiState.Error -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFFEE2E2))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(s.message, color = Color(0xFFB91C1C), fontSize = 12.sp)
+                OutlinedButton(onClick = { onCallFeature(UssdFeature.MAIN_MENU) }) {
+                    Text("Call *99# directly instead", color = InkDark)
+                }
+            }
+            is UssdUiState.Menu -> Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(LightCard)
+                    .padding(12.dp)
+            ) {
+                Text(s.rawText, color = InkDark, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LightFeatureStripItem(
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+    label: String
+) {
+    Row(
+        modifier = modifier.padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        icon()
+        Text(
+            text = label,
+            color = InkDark,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun LightServiceTile(
+    title: String,
+    badge: String? = null,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    val tileShape = RoundedCornerShape(16.dp)
+    val shineBorder = Brush.linearGradient(
+        listOf(Color(0xFF7DD3FC), Color(0xFFE0F2FE), Color(0xFF93C5FD))
+    )
+    Box(
+        modifier = modifier
+            .height(86.dp)
+            .clip(tileShape)
+            .background(LightTile)
+            .border(1.3.dp, shineBorder, tileShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp)
+    ) {
+        if (badge != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFFFBBF24))
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            ) {
+                Text(badge, color = InkDark, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            icon()
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = title,
+                color = InkDark,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 13.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
+        }
+    }
+}
