@@ -160,10 +160,7 @@ fun HomeScreen(
             onOpenInfo = { showHowItWorks = true },
             onScan = onScan,
             onOpenServices = onOpenServices,
-            onChooseSim = {
-                openMenuAfterPick = false
-                showSimPicker = true
-            },
+            onChooseSim = { sim -> vm.selectSim(sim, remember = true) },
             onAllowPhone = {
                 phoneStateLauncher.launch(Manifest.permission.READ_PHONE_STATE)
             },
@@ -237,7 +234,7 @@ private fun HomeLightContent(
     onOpenInfo: () -> Unit,
     onScan: () -> Unit,
     onOpenServices: () -> Unit,
-    onChooseSim: () -> Unit,
+    onChooseSim: (SimOption) -> Unit,
     onAllowPhone: () -> Unit,
     onCallFeature: (UssdFeature) -> Unit,
     onCallMainMenu: () -> Unit
@@ -366,26 +363,70 @@ private fun HomeLightContent(
             )
         }
 
-        // Dual-SIM Selector (if 2+ SIMs) or permission prompt
+        // Dual-SIM Inline Selector (if 2+ SIMs) or permission prompt
         if (sims.size > 1) {
-            val activeSim = sims.firstOrNull { it.subscriptionId == selectedSub }
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(LightCard)
-                    .clickable(onClick = onChooseSim)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    if (activeSim != null) "Bank SIM: ${activeSim.label}" else "Dual SIM: Tap to choose your bank SIM",
+                    "Bank SIM",
                     color = InkDark,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
-                Text("Change", color = BrandPurple, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    sims.forEach { sim ->
+                        val isSelected = sim.subscriptionId == selectedSub
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onChooseSim(sim) }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .then(
+                                        if (isSelected) Modifier.background(BrandPurple)
+                                        else Modifier.border(1.5.dp, InkMuted, CircleShape)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    CheckIcon(color = Color.White, modifier = Modifier.size(12.dp))
+                                }
+                            }
+                            Column {
+                                Text(
+                                    sim.slotLabel,
+                                    color = InkDark,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    sim.carrier,
+                                    color = InkMuted,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
         } else if (!phoneStateGranted) {
             FilterChip(

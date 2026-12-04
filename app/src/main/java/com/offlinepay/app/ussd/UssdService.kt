@@ -1,6 +1,7 @@
 package com.offlinepay.app.ussd
 
 import android.content.Context
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 
 sealed interface UssdLaunchResult {
@@ -47,11 +48,18 @@ class UssdService(private val context: Context) {
             !simManager.hasCallPermission() -> UssdClient.openDialer(context, code)
             sim == null -> UssdClient.callNow(context, code, null)
             else -> {
-                val handle = UssdClient.callHandleFor(context, sim, active)
-                if (handle != null || active.size <= 1) {
-                    UssdClient.callNow(context, code, handle)
+                val defaultVoiceSub = SubscriptionManager.getDefaultVoiceSubscriptionId()
+                if (sim.subscriptionId == defaultVoiceSub) {
+                    // Already the system default voice SIM: omit EXTRA_PHONE_ACCOUNT_HANDLE
+                    // so OEM dialers treat it identically to a single-SIM direct call.
+                    UssdClient.callNow(context, code, null)
                 } else {
-                    UssdClient.openDialer(context, code)
+                    val handle = UssdClient.callHandleFor(context, sim, active)
+                    if (handle != null || active.size <= 1) {
+                        UssdClient.callNow(context, code, handle)
+                    } else {
+                        UssdClient.openDialer(context, code)
+                    }
                 }
             }
         }

@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.telecom.PhoneAccount
@@ -150,23 +151,44 @@ class UssdClient(private val context: Context) {
                 openDialer(context, code)
                 return
             }
+            val uri = Uri.parse("tel:" + Uri.encode(code))
+
+            // ACTION_CALL is handled directly by Android's system Telecom service (no chooser appears).
+            // Do NOT setPackage(defaultDialerPackage) on ACTION_CALL, or it misses Telecom and falls back to ACTION_DIAL.
             try {
                 context.startActivity(
-                    Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(code)))
+                    Intent(Intent.ACTION_CALL, uri)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        .apply { if (sim != null) putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, sim) }
+                        .apply {
+                            if (sim != null) putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, sim)
+                        }
                 )
             } catch (e: Exception) {
                 openDialer(context, code)
             }
         }
 
+        /** Package name of the phone's default dialer, or null if it cannot be read. */
+        private fun defaultDialerPackage(context: Context): String? =
+            try {
+                context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
+            } catch (e: Exception) {
+                null
+            }
+
         /** Opens the system dialer pre-filled. The user presses call; the system USSD dialog handles any PIN. */
         fun openDialer(context: Context, code: String) {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(code)))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val uri = Uri.parse("tel:" + Uri.encode(code))
+            val base = Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             try {
-                context.startActivity(intent)
+                // Address the default dialer directly so Android does not show "Complete action using".
+                val pkg = defaultDialerPackage(context)
+                try {
+                    context.startActivity(if (pkg != null) Intent(base).setPackage(pkg) else base)
+                } catch (e: ActivityNotFoundException) {
+                    if (pkg == null) throw e
+                    context.startActivity(base) // default dialer did not handle it; let Android choose
+                }
             } catch (e: ActivityNotFoundException) {
                 Toast.makeText(context, "No phone dialer found on this device.", Toast.LENGTH_LONG).show()
             }
