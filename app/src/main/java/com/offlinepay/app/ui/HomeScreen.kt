@@ -303,17 +303,17 @@ private fun HomeLightContent(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    "UPI & Banking\nwithout Internet",
+                    "No Internet.\nJust Pay.",
                     color = InkDark,
-                    fontSize = 21.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 25.sp
+                    lineHeight = 26.sp
                 )
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(color = InkMuted)) { append("Use your bank's ") }
+                        withStyle(SpanStyle(color = InkMuted)) { append("Stay Connected. Pay Offline.\nUse your bank's ") }
                         withStyle(SpanStyle(color = InkDark, fontWeight = FontWeight.Bold)) { append("*99#") }
-                        withStyle(SpanStyle(color = InkMuted)) { append(" (USSD)\nover mobile network.") }
+                        withStyle(SpanStyle(color = InkMuted)) { append(" (USSD).") }
                     },
                     fontSize = 12.5.sp,
                     lineHeight = 16.sp
