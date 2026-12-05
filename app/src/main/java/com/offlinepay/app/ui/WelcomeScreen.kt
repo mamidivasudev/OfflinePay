@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -141,14 +142,15 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
             ) { InfoCircleIcon(color = WInkDark, modifier = Modifier.size(18.dp)) }
         }
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = maxHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
             // Hero: title + text on the left, SIM illustration on the right
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -289,11 +291,13 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
                 }
             }
 
-            GradientButton(
-                label = if (warn) "Continue anyway" else "Continue",
-                enabled = chosen != null,
-                showArrow = true
-            ) { finish(saveChoice = true) }
+            if (chosen != null) {
+                GradientButton(
+                    label = if (warn) "Continue anyway" else "Continue",
+                    enabled = true,
+                    showArrow = true
+                ) { finish(saveChoice = true) }
+            }
 
             TextButton(
                 onClick = { finish(saveChoice = false) },
@@ -302,6 +306,8 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
             ) {
                 Text("Skip for now", color = WBrandPurple, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
+
+            Spacer(Modifier.weight(1f))
 
             // Note
             Row(
@@ -325,6 +331,7 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
                     fontSize = 12.sp,
                     lineHeight = 16.sp
                 )
+            }
             }
         }
     }
