@@ -3,15 +3,21 @@ package com.offlinepay.app.ui
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,20 +47,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -88,7 +101,22 @@ fun HomeScreen(
     var openMenuAfterPick by remember { mutableStateOf(false) }
     var phoneStateGranted by remember { mutableStateOf(vm.hasPhoneStatePermission()) }
     val context = LocalContext.current
+    val windowInfo = LocalWindowInfo.current
     var installedUpiApps by remember { mutableStateOf(UpiAppLauncher.installedApps(context)) }
+    var wasDialogOverMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state, windowInfo.isWindowFocused) {
+        if (state is UssdUiState.Menu) {
+            if (!windowInfo.isWindowFocused) {
+                wasDialogOverMenu = true
+            } else if (wasDialogOverMenu) {
+                wasDialogOverMenu = false
+                vm.reset()
+            }
+        } else {
+            wasDialogOverMenu = false
+        }
+    }
 
     val callUssd = rememberSimCaller(
         onLaunched = { feature ->
@@ -231,7 +259,6 @@ fun HomeScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeLightContent(
     modifier: Modifier = Modifier,
@@ -255,7 +282,7 @@ private fun HomeLightContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -343,7 +370,7 @@ private fun HomeLightContent(
                     )
                 }
             }
-            LightHeroIllustration(modifier = Modifier.size(width = 136.dp, height = 126.dp))
+            LightHeroIllustration(modifier = Modifier.size(width = 120.dp, height = 108.dp))
         }
 
         // 3-Column Feature Strip
@@ -352,7 +379,7 @@ private fun HomeLightContent(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(LightCard)
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LightFeatureStripItem(
@@ -501,7 +528,7 @@ private fun HomeLightContent(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .height(86.dp)
+                    .height(74.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(Brush.verticalGradient(listOf(AppColors.PurpleStart, AppColors.PurpleEnd)))
                     .border(
@@ -547,96 +574,168 @@ private fun HomeLightContent(
                 icon = { PinLockIcon(color = Color(0xFFE11D48), modifier = Modifier.size(22.dp)) },
                 onClick = { onCallFeature(UssdFeature.MANAGE_UPI_PIN) }
             )
+            val isLoading = state is UssdUiState.Loading
             LightServiceTile(
-                title = "Request\nMoney",
+                title = if (isLoading) "Calling *99#…" else "Main Menu\n(Call *99#)",
                 modifier = Modifier.weight(1f),
-                icon = { RequestArrowIcon(color = Color(0xFF0284C7), modifier = Modifier.size(22.dp)) },
-                onClick = { onCallFeature(UssdFeature.REQUEST_MONEY) }
+                icon = { PhoneIcon(color = AppColors.Green, modifier = Modifier.size(22.dp)) },
+                onClick = { if (!isLoading) onCallMainMenu() }
             )
         }
 
-        // Call *99# Main Menu Card
-        val isLoading = state is UssdUiState.Loading
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White)
-                .border(1.dp, LightBorder, RoundedCornerShape(16.dp))
-                .clickable(enabled = !isLoading, onClick = onCallMainMenu)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(AppColors.Green),
-                    contentAlignment = Alignment.Center
-                ) {
-                    PhoneIcon(color = Color.White, modifier = Modifier.size(18.dp))
-                }
-                Column {
-                    Text(
-                        if (isLoading) "Calling *99# Main Menu…" else "Call *99# Main Menu",
-                        color = InkDark,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "Use your bank's USSD service for more options.",
-                        color = InkMuted,
-                        fontSize = 11.5.sp
-                    )
-                }
-            }
-            ChevronRightIcon(color = InkMuted, modifier = Modifier.size(18.dp))
-        }
-
-        // Open a UPI app row (shown only when at least one supported UPI app is installed)
+        // Open your UPI app row (shown only when at least one supported UPI app is installed)
         if (installedUpiApps.isNotEmpty()) {
             val activeSim = sims.firstOrNull { it.subscriptionId == selectedSub } ?: sims.singleOrNull()
             val showJioHint = activeSim?.mayNotSupportBanking == true
+            val context = LocalContext.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (showJioHint) Color(0xFFFFFBEB) else LightCard)
-                    .border(
-                        1.dp,
-                        if (showJioHint) Color(0xFFFCD34D) else LightBorder,
-                        RoundedCornerShape(14.dp)
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .then(
+                        if (showJioHint) {
+                            Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFFFFBEB))
+                                .border(1.dp, Color(0xFFFCD34D), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        } else {
+                            Modifier
+                        }
+                    ),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    if (showJioHint) "*99# may not work on your SIM. Use a UPI app when online." else "Open a UPI app",
-                    color = if (showJioHint) Color(0xFF92400E) else InkDark,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                if (showJioHint) {
+                    Text(
+                        "*99# may not work on your SIM. Use a UPI app when online.",
+                        color = Color(0xFF92400E),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "Open your UPI app",
+                            color = InkDark,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "(Internet required)",
+                            color = Color(0xFFE11D48),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                val upiRowScroll = rememberScrollState()
+                val scope = rememberCoroutineScope()
+                val nudgeTransition = rememberInfiniteTransition(label = "upiSwipeHint")
+                val nudgeDp by nudgeTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 4f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 650),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "upiChevronNudge"
                 )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(upiRowScroll),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     installedUpiApps.forEach { app ->
-                        Box(
+                        val iconBitmap = remember(app.packageName) {
+                            UpiAppLauncher.loadAppIcon(context, app.packageName)
+                        }
+                        Column(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .width(80.dp)
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(Color.White)
-                                .border(1.dp, LightBorder, RoundedCornerShape(50))
+                                .border(1.dp, LightBorder, RoundedCornerShape(16.dp))
                                 .clickable { onOpenUpiApp(app) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 6.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            if (iconBitmap != null) {
+                                Image(
+                                    bitmap = iconBitmap,
+                                    contentDescription = app.name,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(LightCard),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        app.name.take(1),
+                                        color = BrandPurple,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                             Text(
                                 app.name,
                                 color = InkDark,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    }
+                    if (upiRowScroll.canScrollBackward) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.94f))
+                                .border(1.dp, LightBorder, CircleShape)
+                                .clickable { scope.launch { upiRowScroll.animateScrollBy(-220f) } },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ChevronRightIcon(
+                                color = BrandPurple,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .offset { IntOffset(-nudgeDp.dp.roundToPx(), 0) }
+                                    .graphicsLayer { rotationZ = 180f }
+                            )
+                        }
+                    }
+                    if (upiRowScroll.canScrollForward) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.94f))
+                                .border(1.dp, LightBorder, CircleShape)
+                                .clickable { scope.launch { upiRowScroll.animateScrollBy(220f) } },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ChevronRightIcon(
+                                color = BrandPurple,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .offset { IntOffset(nudgeDp.dp.roundToPx(), 0) }
                             )
                         }
                     }
@@ -650,7 +749,7 @@ private fun HomeLightContent(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(LightCard)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -711,7 +810,7 @@ private fun HomeLightContent(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(LightCard)
-                    .padding(12.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(s.rawText, color = InkDark, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
             }
@@ -757,12 +856,12 @@ private fun LightServiceTile(
     )
     Box(
         modifier = modifier
-            .height(86.dp)
+            .height(74.dp)
             .clip(tileShape)
             .background(LightTile)
             .border(1.3.dp, shineBorder, tileShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 8.dp)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         if (badge != null) {
             Box(

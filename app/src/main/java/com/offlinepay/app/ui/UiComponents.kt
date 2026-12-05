@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -943,16 +944,6 @@ fun LightHeroIllustration(modifier: Modifier = Modifier.size(width = 148.dp, hei
                     style = Stroke(width = 4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
             }
-
-            // Floating *99# purple pill bottom-left
-            rotate(degrees = -10f, pivot = Offset(w * 0.34f, h * 0.74f)) {
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(listOf(AppColors.PurpleStart, AppColors.PurpleEnd)),
-                    topLeft = Offset(w * 0.12f, h * 0.63f),
-                    size = Size(w * 0.44f, h * 0.22f),
-                    cornerRadius = CornerRadius(14f, 14f)
-                )
-            }
         }
 
         Text(
@@ -960,16 +951,24 @@ fun LightHeroIllustration(modifier: Modifier = Modifier.size(width = 148.dp, hei
             color = Color(0xFF1E164B),
             fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(bottom = 52.dp, start = 26.dp)
+            modifier = Modifier.padding(bottom = 46.dp, start = 22.dp)
         )
-        Text(
-            "*99#",
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.ExtraBold,
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 26.dp, bottom = 24.dp)
-        )
+                .padding(start = 12.dp, bottom = 14.dp)
+                .graphicsLayer { rotationZ = -10f }
+                .clip(RoundedCornerShape(8.dp))
+                .background(Brush.horizontalGradient(listOf(AppColors.PurpleStart, AppColors.PurpleEnd)))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "*99#",
+                color = Color.White,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
     }
 }
