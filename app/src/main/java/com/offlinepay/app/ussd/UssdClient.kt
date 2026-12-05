@@ -109,8 +109,8 @@ class UssdClient(private val context: Context) {
     companion object {
         /**
          * Finds the Telecom account (the thing ACTION_CALL needs) that belongs to [sim].
-         * Returns null when it cannot be matched with confidence. The caller must then let the
-         * system dialer ask, rather than guess and dial a bank code from the wrong SIM.
+         * Returns null when it cannot be matched with confidence. The caller then dials
+         * without a handle so Telecom chooses or asks, rather than guessing a SIM.
          */
         @SuppressLint("MissingPermission")
         fun callHandleFor(context: Context, sim: SimOption, activeSims: List<SimOption>): PhoneAccountHandle? {
@@ -122,16 +122,25 @@ class UssdClient(private val context: Context) {
                         ?.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION) == true
                 }.ifEmpty { all }
 
-                // 1) Ask the platform which subscription each account belongs to (Android 11+).
+                // 1) Ask the platform which subscription each account belongs to.
                 val tm = context.getSystemService(TelephonyManager::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && tm != null) {
-                    simAccounts.firstOrNull { handle ->
-                        tm.createForPhoneAccountHandle(handle)?.subscriptionId == sim.subscriptionId
-                    }?.let { return it }
+                if (tm != null) {
+                    simAccounts.firstOrNull { handle -> subscriptionIdOf(tm, handle) == sim.subscriptionId }
+                        ?.let { return it }
                 }
                 // 2) Many devices use the subscription id as the telephony account id.
                 simAccounts.firstOrNull { it.id == sim.subscriptionId.toString() }?.let { return it }
-                // 3) Accounts normally come in slot order; only trust that when the counts agree.
+
+                // 3) Account label equals the carrier name. Only when exactly one account AND
+                //    exactly one inserted SIM carry that name, so it cannot be ambiguous.
+                if (activeSims.count { it.carrier.equals(sim.carrier, ignoreCase = true) } == 1) {
+                    simAccounts.filter { handle ->
+                        telecom.getPhoneAccount(handle)?.label?.toString()
+                            ?.equals(sim.carrier, ignoreCase = true) == true
+                    }.singleOrNull()?.let { return it }
+                }
+
+                // 4) Accounts normally come in slot order; only trust that when the counts agree.
                 val ordered = activeSims.sortedBy { it.slotIndex }
                 if (simAccounts.size == ordered.size) {
                     val rank = ordered.indexOfFirst { it.subscriptionId == sim.subscriptionId }
@@ -143,8 +152,32 @@ class UssdClient(private val context: Context) {
             }
         }
 
-        /** Dials immediately; the user already tapped an explicit button in the app. */
-        fun callNow(context: Context, code: String, sim: PhoneAccountHandle? = null) {
+        @SuppressLint("MissingPermission")
+        private fun subscriptionIdOf(tm: TelephonyManager, handle: PhoneAccountHandle): Int? = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                tm.getSubscriptionId(handle).takeIf { it != SubscriptionManager.INVALID_SUBSCRIPTION_ID }
+                    ?: tm.createForPhoneAccountHandle(handle)?.subscriptionId
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            null
+        }
+
+        /**
+         * Dials immediately; the user already tapped an explicit button in the app.
+         *
+         * [sim] is the exact Telecom account to dial from. When it is null but [slotIndex] is
+         * known, slot hints are added for dialers that honour them. If neither selects a SIM on
+         * a phone set to "Ask each time", Telecom shows its own small SIM chooser and then dials
+         * directly. The keypad never opens and a wrong SIM is never used silently.
+         */
+        fun callNow(
+            context: Context,
+            code: String,
+            sim: PhoneAccountHandle? = null,
+            slotIndex: Int? = null
+        ) {
             val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
                 PackageManager.PERMISSION_GRANTED
             if (!granted) {
@@ -160,7 +193,15 @@ class UssdClient(private val context: Context) {
                     Intent(Intent.ACTION_CALL, uri)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         .apply {
-                            if (sim != null) putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, sim)
+                            if (sim != null) {
+                                putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, sim)
+                            } else if (slotIndex != null && slotIndex >= 0) {
+                                // Widely supported OEM slot hints (AOSP phone app, Samsung, Xiaomi, etc.).
+                                putExtra("com.android.phone.force.slot", true)
+                                putExtra("com.android.phone.extra.slot", slotIndex)
+                                putExtra("slot", slotIndex)
+                                putExtra("simSlot", slotIndex)
+                            }
                         }
                 )
             } catch (e: Exception) {

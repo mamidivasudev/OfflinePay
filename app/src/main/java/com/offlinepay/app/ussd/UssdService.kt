@@ -30,9 +30,9 @@ class UssdService(private val context: Context) {
      * Checks airplane mode and SIM presence before launching; falls back to ACTION_DIAL
      * if CALL_PHONE permission is not granted.
      *
-     * [sim] is the SIM the user chose as bank SIM (null when only one / unknown). On a dual-SIM
-     * phone, if that SIM cannot be matched to a call account with certainty, the pre-filled
-     * dialer opens so the system asks. We never guess and dial from the wrong SIM.
+     * [sim] is the SIM the user chose as bank SIM (null when only one / unknown). If it cannot be
+     * matched to a call account with certainty, we still use ACTION_CALL without a handle so the
+     * system shows its SIM chooser and dials directly (no keypad). We never silently guess a SIM.
      */
     fun launchInteractiveSession(
         feature: UssdFeature,
@@ -54,12 +54,10 @@ class UssdService(private val context: Context) {
                     // so OEM dialers treat it identically to a single-SIM direct call.
                     UssdClient.callNow(context, code, null)
                 } else {
+                    // Never fall back to the keypad here: with a handle we dial from that SIM;
+                    // without one we still ACTION_CALL (slot hints), so Telecom picks or asks.
                     val handle = UssdClient.callHandleFor(context, sim, active)
-                    if (handle != null || active.size <= 1) {
-                        UssdClient.callNow(context, code, handle)
-                    } else {
-                        UssdClient.openDialer(context, code)
-                    }
+                    UssdClient.callNow(context, code, handle, sim.slotIndex)
                 }
             }
         }

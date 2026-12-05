@@ -7,6 +7,9 @@ data class SimOption(val subscriptionId: Int, val slotIndex: Int, val carrier: S
 
     val label: String get() = "$slotLabel · $carrier"
 
+    /** True for carriers reported not to support *99# (see [CarrierSupport]). Warning only. */
+    val mayNotSupportBanking: Boolean get() = CarrierSupport.mayNotSupportUssdBanking(carrier)
+
     fun toSaved() = SavedSim(subscriptionId, slotIndex, carrier)
 }
 

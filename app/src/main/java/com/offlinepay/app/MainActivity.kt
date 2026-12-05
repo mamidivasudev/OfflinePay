@@ -21,6 +21,8 @@ import com.offlinepay.app.ui.PayFlowMode
 import com.offlinepay.app.ui.PayTransferScreen
 import com.offlinepay.app.ui.PaymentScreen
 import com.offlinepay.app.ui.ScanScreen
+import com.offlinepay.app.ui.WelcomeScreen
+import com.offlinepay.app.ussd.OnboardingStore
 
 class MainActivity : ComponentActivity() {
     private val viewModel: UssdViewModel by viewModels()
@@ -33,7 +35,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             OfflinePayTheme {
-                var screen by rememberSaveable { mutableStateOf("home") }
+                var screen by rememberSaveable {
+                    mutableStateOf(if (OnboardingStore.isDone(this@MainActivity)) "home" else "welcome")
+                }
                 var payMode by rememberSaveable { mutableStateOf(PayFlowMode.MOBILE) }
                 // Where the Pay flow was opened from, so Back returns there (Home or Services).
                 var payOrigin by rememberSaveable { mutableStateOf("home") }
@@ -48,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     viewModel.setPayment(null)
                     screen = "home"
                 }
-                BackHandler(enabled = screen != "home") {
+                BackHandler(enabled = screen != "home" && screen != "welcome") {
                     when (screen) {
                         "pay_flow" -> screen = payOrigin
                         "pay" -> leavePayment()
@@ -58,6 +62,10 @@ class MainActivity : ComponentActivity() {
 
                 val p = payment
                 when {
+                    screen == "welcome" -> WelcomeScreen(
+                        vm = viewModel,
+                        onDone = { screen = "home" }
+                    )
                     screen == "scan" -> ScanScreen(
                         onScanned = { viewModel.setPayment(it); screen = "pay" },
                         onBack = { screen = "home" }

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.offlinepay.app.UssdViewModel
+import com.offlinepay.app.ussd.CarrierSupport
 import com.offlinepay.app.ussd.SimOption
 
 /**
@@ -84,6 +85,9 @@ fun SimPickerDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(sim.carrier, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text(sim.slotLabel, color = AppColors.TextSecondary, fontSize = 12.sp)
+                            if (sim.mayNotSupportBanking) {
+                                Text(CarrierSupport.SHORT_WARNING, color = Color(0xFFFDE68A), fontSize = 11.5.sp)
+                            }
                         }
                         if (isSelected) {
                             CheckIcon(color = AppColors.AccentLavender, modifier = Modifier.size(18.dp))
@@ -152,6 +156,9 @@ fun BankSimCard(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
+                if (current?.mayNotSupportBanking == true) {
+                    Text(CarrierSupport.SHORT_WARNING, color = Color(0xFFFDE68A), fontSize = 11.5.sp)
+                }
             }
             Text(
                 if (needsChoice) "Choose" else "Change",

@@ -50,7 +50,17 @@ fun rememberSimCaller(
     var dialogFeature by remember { mutableStateOf<UssdFeature?>(null) }
     var choices by remember { mutableStateOf<List<SimOption>>(emptyList()) }
 
+    // Double-tap guard: a banking code must never be dialled twice by accident.
+    var lastLaunchMs by remember { mutableStateOf(0L) }
+    fun tooSoon(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastLaunchMs < 3_000L) return true
+        lastLaunchMs = now
+        return false
+    }
+
     fun launchWithSim(feature: UssdFeature, sim: SimOption?) {
+        if (tooSoon()) return
         when (val res = ussdService.launchInteractiveSession(feature, sim)) {
             is UssdLaunchResult.Launched -> onLaunched(feature)
             is UssdLaunchResult.Blocked -> {
@@ -73,6 +83,7 @@ fun rememberSimCaller(
         }
         if (!callPermissions.all { context.has(it) }) {
             // Without phone permissions we cannot see or pick a SIM; the system dialer will ask.
+            if (tooSoon()) return
             UssdClient.openDialer(context, UssdCodeRegistry.getCode(feature))
             onLaunched(feature)
             return
