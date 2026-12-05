@@ -299,12 +299,89 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
                 ) { finish(saveChoice = true) }
             }
 
-            TextButton(
-                onClick = { finish(saveChoice = false) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
-                contentPadding = PaddingValues(vertical = 4.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .clickable { finish(saveChoice = false) }
+                    .padding(vertical = 4.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text("Skip for now", color = WBrandPurple, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+
+            if (!granted) {
+                val guideShape = RoundedCornerShape(16.dp)
+                val steps = listOf(
+                    "Choose Scan & Pay, Pay Mobile, Pay UPI ID, or Bank Transfer.",
+                    "Verify recipient details and confirm before opening your bank's USSD menu.",
+                    "Enter your UPI PIN only inside your phone's native USSD window.",
+                    "If a shortcut isn't supported, use Main Menu (Call *99#)."
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(guideShape)
+                        .background(Color.White)
+                        .border(1.dp, WLightBorder, guideShape)
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(WSelectedFill),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            InfoCircleIcon(color = WBrandPurple, modifier = Modifier.size(15.dp))
+                        }
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = WInkDark, fontWeight = FontWeight.ExtraBold)) { append("How Offline") }
+                                withStyle(SpanStyle(color = WBrandPurple, fontWeight = FontWeight.ExtraBold)) { append("Pay") }
+                                withStyle(SpanStyle(color = WInkDark, fontWeight = FontWeight.ExtraBold)) { append(" works") }
+                            },
+                            fontSize = 13.sp
+                        )
+                    }
+                    steps.forEachIndexed { idx, text ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(WLightCard)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(WSelectedFill),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "${idx + 1}",
+                                    color = WBrandPurple,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text,
+                                color = WInkDark,
+                                fontSize = 11.sp,
+                                lineHeight = 13.5.sp
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.weight(1f))
