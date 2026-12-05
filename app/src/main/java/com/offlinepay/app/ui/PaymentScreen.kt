@@ -65,7 +65,6 @@ fun PaymentScreen(payment: UpiPayment, vm: UssdViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     var copied by rememberSaveable(payment.payeeId) { mutableStateOf(false) }
     var showConfirm by rememberSaveable(payment.payeeId) { mutableStateOf(false) }
-    var onlinePaymentLaunched by rememberSaveable(payment.payeeId) { mutableStateOf(false) }
     var blockedError by rememberSaveable(payment.payeeId) { mutableStateOf<String?>(null) }
 
     val callUssd = rememberSimCaller(
@@ -254,7 +253,7 @@ fun PaymentScreen(payment: UpiPayment, vm: UssdViewModel, onBack: () -> Unit) {
                         Text(
                             buildAnnotatedString {
                                 append("Tap ")
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) { append("Call *99#") }
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) { append("Pay Offline") }
                                 append(".")
                             },
                             color = AppColors.TextSecondary,
@@ -323,22 +322,6 @@ fun PaymentScreen(payment: UpiPayment, vm: UssdViewModel, onBack: () -> Unit) {
                         Text(err, color = Color(0xFFFFB4AB), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                     }
                 }
-
-                if (onlinePaymentLaunched) {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 12.dp,
-                        fillColor = Color(0x14FFFFFF),
-                        borderColor = Color(0x33FFFFFF)
-                    ) {
-                        Text(
-                            "Check your UPI app or bank SMS to confirm the payment.",
-                            color = AppColors.TextSecondary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
             }
 
             // Pinned Bottom Action Buttons (always visible without scrolling)
@@ -364,30 +347,8 @@ fun PaymentScreen(payment: UpiPayment, vm: UssdViewModel, onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         PhoneIcon(color = Color.White, modifier = Modifier.size(18.dp))
-                        Text("Call *99#", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Pay Offline", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0x14FFFFFF))
-                        .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(50))
-                        .clickable {
-                            if (UpiAppLauncher.payWithUpiIntent(context, payment)) {
-                                onlinePaymentLaunched = true
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "Pay with a UPI app (needs internet)",
-                        color = AppColors.TextSecondary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
                 }
 
                 Box(
