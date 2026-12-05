@@ -2,7 +2,8 @@ package com.offlinepay.app
 
 import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -13,9 +14,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.offlinepay.app.lock.AppLockManager
+import com.offlinepay.app.lock.BiometricAvailability
 import com.offlinepay.app.ui.BankingServicesScreen
 import com.offlinepay.app.ui.HomeScreen
+import com.offlinepay.app.ui.LockScreen
 import com.offlinepay.app.ui.OfflinePayTheme
 import com.offlinepay.app.ui.PayFlowMode
 import com.offlinepay.app.ui.PayTransferScreen
@@ -24,10 +29,40 @@ import com.offlinepay.app.ui.ScanScreen
 import com.offlinepay.app.ui.WelcomeScreen
 import com.offlinepay.app.ussd.OnboardingStore
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val viewModel: UssdViewModel by viewModels()
+    private var lockMessage by mutableStateOf<String?>(null)
+    private var showNoScreenLockBanner by mutableStateOf(false)
+
+    override fun onStart() {
+        super.onStart()
+        val availability = AppLockManager.evaluateOnStart(
+            context = this,
+            onboardingDone = OnboardingStore.isDone(this),
+            nowMs = SystemClock.elapsedRealtime()
+        )
+        if (AppLockManager.isLocked) {
+            lockMessage = null
+        }
+        showNoScreenLockBanner =
+            availability == BiometricAvailability.NO_SCREEN_LOCK &&
+            AppLockManager.isLockEnabled(this) &&
+            OnboardingStore.isDone(this) &&
+            !AppLockManager.isNoScreenLockBannerDismissed(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLockManager.lastStopElapsedMs = SystemClock.elapsedRealtime()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (!BuildConfig.DEBUG) {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -35,6 +70,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             OfflinePayTheme {
+                if (AppLockManager.isLocked) {
+                    LockScreen(
+                        statusMessage = lockMessage,
+                        onRequestUnlock = {
+                            AppLockManager.authenticate(
+                                activity = this@MainActivity,
+                                onSuccess = {
+                                    lockMessage = null
+                                    AppLockManager.markUnlocked()
+                                },
+                                onError = { msg -> lockMessage = msg }
+                            )
+                        },
+                        onExit = { finish() }
+                    )
+                } else {
                 var screen by rememberSaveable {
                     mutableStateOf(if (OnboardingStore.isDone(this@MainActivity)) "home" else "welcome")
                 }
@@ -91,6 +142,11 @@ class MainActivity : ComponentActivity() {
                     )
                     else -> HomeScreen(
                         vm = viewModel,
+                        showNoScreenLockBanner = showNoScreenLockBanner,
+                        onDismissNoScreenLockBanner = {
+                            AppLockManager.dismissNoScreenLockBanner(this@MainActivity)
+                            showNoScreenLockBanner = false
+                        },
                         onScan = { screen = "scan" },
                         onOpenPayFlow = { mode ->
                             payMode = mode
@@ -99,6 +155,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenServices = { screen = "services" }
                     )
+                }
                 }
             }
         }

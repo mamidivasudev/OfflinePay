@@ -38,7 +38,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,6 +69,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -73,6 +77,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.offlinepay.app.UssdUiState
 import com.offlinepay.app.UssdViewModel
+import com.offlinepay.app.lock.AppLockManager
+import com.offlinepay.app.lock.BiometricAvailability
 import com.offlinepay.app.ussd.SimOption
 import com.offlinepay.app.ussd.UssdFeature
 
@@ -87,6 +93,8 @@ private val BrandPurple = Color(0xFF6B2CF5)
 @Composable
 fun HomeScreen(
     vm: UssdViewModel,
+    showNoScreenLockBanner: Boolean = false,
+    onDismissNoScreenLockBanner: () -> Unit = {},
     onScan: () -> Unit,
     onOpenPayFlow: (PayFlowMode) -> Unit,
     onOpenServices: () -> Unit
@@ -191,6 +199,8 @@ fun HomeScreen(
             selectedSub = selectedSub,
             phoneStateGranted = phoneStateGranted,
             blockedError = blockedError,
+            showNoScreenLockBanner = showNoScreenLockBanner,
+            onDismissNoScreenLockBanner = onDismissNoScreenLockBanner,
             installedUpiApps = installedUpiApps,
             onOpenUpiApp = { app -> UpiAppLauncher.openApp(context, app) },
             onOpenInfo = { showHowItWorks = true },
@@ -235,6 +245,12 @@ fun HomeScreen(
     }
 
     if (showHowItWorks) {
+        val availability = remember(showHowItWorks) { AppLockManager.canAuthenticate(context) }
+        val hasDeviceLock = availability == BiometricAvailability.AVAILABLE
+        var lockEnabled by remember(showHowItWorks) { mutableStateOf(AppLockManager.isLockEnabled(context)) }
+        var lockToggleError by remember(showHowItWorks) { mutableStateOf<String?>(null) }
+        val activity = context as? FragmentActivity
+
         AlertDialog(
             onDismissRequest = { showHowItWorks = false },
             containerColor = Color.White,
@@ -242,13 +258,61 @@ fun HomeScreen(
             textContentColor = InkMuted,
             title = { Text("How OfflinePay works", fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    "1. Choose Scan & Pay, Pay Mobile, Pay UPI ID, Bank Transfer, or a quick service.\n" +
-                        "2. Verify recipient details and confirm before opening your bank's USSD menu.\n" +
-                        "3. Enter your UPI PIN only inside your phone's native USSD window.\n" +
-                        "4. OfflinePay works without internet, using your bank-registered SIM.\n" +
-                        "5. If any direct shortcut is unsupported by your bank/operator, use Call *99# Main Menu."
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "1. Choose Scan & Pay, Pay Mobile, Pay UPI ID, Bank Transfer, or a quick service.\n" +
+                            "2. Verify recipient details and confirm before opening your bank's USSD menu.\n" +
+                            "3. Enter your UPI PIN only inside your phone's native USSD window.\n" +
+                            "4. OfflinePay works without internet, using your bank-registered SIM.\n" +
+                            "5. If any direct shortcut is unsupported by your bank/operator, use Call *99# Main Menu."
+                    )
+                    HorizontalDivider(color = LightBorder)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("App Lock", color = InkDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (hasDeviceLock) "Ask for fingerprint, face or phone PIN on open"
+                                else "Set a phone screen lock to manage App Lock.",
+                                color = InkMuted,
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
+                        Switch(
+                            checked = if (hasDeviceLock) lockEnabled else true,
+                            enabled = hasDeviceLock,
+                            onCheckedChange = { wantEnabled ->
+                                if (wantEnabled) {
+                                    AppLockManager.setLockEnabled(context, true)
+                                    AppLockManager.markUnlocked()
+                                    lockEnabled = true
+                                    lockToggleError = null
+                                } else if (activity != null) {
+                                    AppLockManager.authenticate(
+                                        activity = activity,
+                                        onSuccess = {
+                                            AppLockManager.setLockEnabled(context, false)
+                                            lockEnabled = false
+                                            lockToggleError = null
+                                        },
+                                        onError = { msg -> lockToggleError = msg }
+                                    )
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = BrandPurple
+                            )
+                        )
+                    }
+                    lockToggleError?.let { err ->
+                        Text(err, color = Color(0xFFB91C1C), fontSize = 11.5.sp)
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showHowItWorks = false }) {
@@ -267,6 +331,8 @@ private fun HomeLightContent(
     selectedSub: Int?,
     phoneStateGranted: Boolean,
     blockedError: String?,
+    showNoScreenLockBanner: Boolean,
+    onDismissNoScreenLockBanner: () -> Unit,
     installedUpiApps: List<UpiApp>,
     onOpenUpiApp: (UpiApp) -> Unit,
     onOpenInfo: () -> Unit,
@@ -488,6 +554,34 @@ private fun HomeLightContent(
         )
 
         // Banking Services Header (no All Services link)
+        if (showNoScreenLockBanner) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFFFFBEB))
+                    .border(1.dp, Color(0xFFFCD34D), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Set a screen lock on your phone to protect OfflinePay.",
+                    color = Color(0xFF92400E),
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "Dismiss",
+                    color = BrandPurple,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable(onClick = onDismissNoScreenLockBanner)
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
