@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +87,8 @@ fun HomeScreen(
     var showSimPicker by remember { mutableStateOf(false) }
     var openMenuAfterPick by remember { mutableStateOf(false) }
     var phoneStateGranted by remember { mutableStateOf(vm.hasPhoneStatePermission()) }
+    val context = LocalContext.current
+    var installedUpiApps by remember { mutableStateOf(UpiAppLauncher.installedApps(context)) }
 
     val callUssd = rememberSimCaller(
         onLaunched = { feature ->
@@ -137,6 +142,7 @@ fun HomeScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 phoneStateGranted = vm.hasPhoneStatePermission()
                 vm.refreshSims()
+                installedUpiApps = UpiAppLauncher.installedApps(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -157,6 +163,8 @@ fun HomeScreen(
             selectedSub = selectedSub,
             phoneStateGranted = phoneStateGranted,
             blockedError = blockedError,
+            installedUpiApps = installedUpiApps,
+            onOpenUpiApp = { app -> UpiAppLauncher.openApp(context, app) },
             onOpenInfo = { showHowItWorks = true },
             onScan = onScan,
             onOpenServices = onOpenServices,
@@ -223,6 +231,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeLightContent(
     modifier: Modifier = Modifier,
@@ -231,6 +240,8 @@ private fun HomeLightContent(
     selectedSub: Int?,
     phoneStateGranted: Boolean,
     blockedError: String?,
+    installedUpiApps: List<UpiApp>,
+    onOpenUpiApp: (UpiApp) -> Unit,
     onOpenInfo: () -> Unit,
     onScan: () -> Unit,
     onOpenServices: () -> Unit,
@@ -582,6 +593,55 @@ private fun HomeLightContent(
                 }
             }
             ChevronRightIcon(color = InkMuted, modifier = Modifier.size(18.dp))
+        }
+
+        // Open a UPI app row (shown only when at least one supported UPI app is installed)
+        if (installedUpiApps.isNotEmpty()) {
+            val activeSim = sims.firstOrNull { it.subscriptionId == selectedSub } ?: sims.singleOrNull()
+            val showJioHint = activeSim?.mayNotSupportBanking == true
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (showJioHint) Color(0xFFFFFBEB) else LightCard)
+                    .border(
+                        1.dp,
+                        if (showJioHint) Color(0xFFFCD34D) else LightBorder,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    if (showJioHint) "*99# may not work on your SIM. Use a UPI app when online." else "Open a UPI app",
+                    color = if (showJioHint) Color(0xFF92400E) else InkDark,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    installedUpiApps.forEach { app ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White)
+                                .border(1.dp, LightBorder, RoundedCornerShape(50))
+                                .clickable { onOpenUpiApp(app) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                app.name,
+                                color = InkDark,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Important Note Banner
