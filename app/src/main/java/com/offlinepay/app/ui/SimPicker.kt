@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -33,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.offlinepay.app.UssdViewModel
 import com.offlinepay.app.ussd.CarrierSupport
 import com.offlinepay.app.ussd.SimOption
+import kotlinx.coroutines.delay
 
 /**
  * Dialog that asks which SIM is registered with the user's bank.
@@ -48,6 +51,13 @@ fun SimPickerDialog(
     onDismiss: () -> Unit
 ) {
     var keepChoice by rememberSaveable { mutableStateOf(true) }
+    var pickedSim by remember { mutableStateOf<SimOption?>(null) }
+
+    LaunchedEffect(pickedSim) {
+        val sim = pickedSim ?: return@LaunchedEffect
+        delay(320)
+        onPick(sim, keepChoice)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -64,19 +74,30 @@ fun SimPickerDialog(
                     lineHeight = 18.sp
                 )
                 sims.forEach { sim ->
-                    val isSelected = sim.subscriptionId == selectedSub
+                    val isJustPicked = pickedSim?.subscriptionId == sim.subscriptionId
+                    val isSelected = isJustPicked || (pickedSim == null && sim.subscriptionId == selectedSub)
                     val shape = RoundedCornerShape(14.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(shape)
-                            .background(if (isSelected) Color(0x338B3DFF) else AppColors.GlassFill)
+                            .background(
+                                when {
+                                    isJustPicked -> AppColors.Green.copy(alpha = 0.16f)
+                                    isSelected -> Color(0x338B3DFF)
+                                    else -> AppColors.GlassFill
+                                }
+                            )
                             .border(
                                 1.dp,
-                                if (isSelected) AppColors.AccentLavender else AppColors.GlassBorder,
+                                when {
+                                    isJustPicked -> AppColors.Green
+                                    isSelected -> AppColors.AccentLavender
+                                    else -> AppColors.GlassBorder
+                                },
                                 shape
                             )
-                            .clickable { onPick(sim, keepChoice) }
+                            .clickable(enabled = pickedSim == null) { pickedSim = sim }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -89,7 +110,17 @@ fun SimPickerDialog(
                                 Text(CarrierSupport.SHORT_WARNING, color = Color(0xFFFDE68A), fontSize = 11.5.sp)
                             }
                         }
-                        if (isSelected) {
+                        if (isJustPicked) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(AppColors.Green),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CheckIcon(color = Color.White, modifier = Modifier.size(12.dp))
+                            }
+                        } else if (isSelected) {
                             CheckIcon(color = AppColors.AccentLavender, modifier = Modifier.size(18.dp))
                         }
                     }

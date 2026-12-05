@@ -110,7 +110,6 @@ fun BankingServicesScreen(
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("${status.feature.title}: ${status.maskedTarget}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text(UssdResponseHandler.UNVERIFIED_STATUS_MESSAGE, color = Color(0xFFFDE68A), fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
                                 "Open Main Menu",

@@ -2,6 +2,7 @@ package com.offlinepay.app.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,12 +69,10 @@ fun PayTransferScreen(
     var amount by rememberSaveable(mode) { mutableStateOf("") }
 
     var showConfirm by rememberSaveable(mode) { mutableStateOf(false) }
-    var initiatedOnce by rememberSaveable(mode) { mutableStateOf(false) }
     var blockedError by rememberSaveable(mode) { mutableStateOf<String?>(null) }
 
     val callUssd = rememberSimCaller(
         onLaunched = { feature ->
-            initiatedOnce = true
             blockedError = null
             val masked = when (mode) {
                 PayFlowMode.BANK_TRANSFER -> "${InputValidator.maskAccountNumber(primaryInput)} (${ifsc.trim().uppercase()})"
@@ -253,7 +252,9 @@ fun PayTransferScreen(
                                 .clickable(enabled = primaryValidation.isValid) {
                                     val cm = context.getSystemService(ClipboardManager::class.java)
                                     cm.setPrimaryClip(ClipData.newPlainText("Recipient", copyText))
-                                    Toast.makeText(context, "Recipient copied for pasting", Toast.LENGTH_SHORT).show()
+                                    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+                                        Toast.makeText(context, "Recipient copied for pasting", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
@@ -275,37 +276,6 @@ fun PayTransferScreen(
                     borderColor = Color(0x55FF8A80)
                 ) {
                     Text(err, color = Color(0xFFFFB4AB), fontSize = 13.sp, modifier = Modifier.padding(14.dp))
-                }
-            }
-
-            if (initiatedOnce) {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    fillColor = Color(0x28F59E0B),
-                    borderColor = Color(0x55F59E0B)
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            UssdResponseHandler.UNVERIFIED_STATUS_MESSAGE,
-                            color = Color(0xFFFDE68A),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            "If the direct shortcut did not work on your bank or operator, open the main banking menu instead.",
-                            color = AppColors.TextSecondary,
-                            fontSize = 12.sp
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(50))
-                                .clickable { callUssd(UssdFeature.MAIN_MENU) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text("Open Main Banking Menu", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
                 }
             }
 

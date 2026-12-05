@@ -3,6 +3,7 @@ package com.offlinepay.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,12 +51,13 @@ import androidx.compose.ui.unit.sp
 import com.offlinepay.app.UssdViewModel
 import com.offlinepay.app.qr.UpiPayment
 import com.offlinepay.app.ussd.UssdFeature
-import com.offlinepay.app.ussd.UssdResponseHandler
 
 private fun copy(context: Context, label: String, value: String) {
     val cm = context.getSystemService(ClipboardManager::class.java)
     cm.setPrimaryClip(ClipData.newPlainText(label, value))
-    Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+        Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+    }
 }
 
 @Composable
@@ -63,12 +65,10 @@ fun PaymentScreen(payment: UpiPayment, vm: UssdViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     var copied by rememberSaveable(payment.payeeId) { mutableStateOf(false) }
     var showConfirm by rememberSaveable(payment.payeeId) { mutableStateOf(false) }
-    var initiated by rememberSaveable(payment.payeeId) { mutableStateOf(false) }
     var blockedError by rememberSaveable(payment.payeeId) { mutableStateOf<String?>(null) }
 
     val callUssd = rememberSimCaller(
         onLaunched = { feature ->
-            initiated = true
             blockedError = null
             vm.recordTransactionInitiated(feature, payment.payeeId, payment.amount)
         },
@@ -322,54 +322,21 @@ fun PaymentScreen(payment: UpiPayment, vm: UssdViewModel, onBack: () -> Unit) {
                         Text(err, color = Color(0xFFFFB4AB), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                     }
                 }
-
-                if (initiated) {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 12.dp,
-                        fillColor = Color(0x28F59E0B),
-                        borderColor = Color(0x55F59E0B)
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                UssdResponseHandler.UNVERIFIED_STATUS_MESSAGE,
-                                color = Color(0xFFFDE68A),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                "Shortcut not supported? Tap here for Main Banking Menu",
-                                color = AppColors.AccentLavender,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { callUssd(UssdFeature.MAIN_MENU) }
-                            )
-                        }
-                    }
-                }
             }
 
             // Pinned Bottom Action Buttons (always visible without scrolling)
-            val callBg = if (copied) {
-                Brush.horizontalGradient(listOf(AppColors.PurpleStart, AppColors.PurpleEnd))
-            } else {
-                Brush.horizontalGradient(listOf(Color(0x22FFFFFF), Color(0x22FFFFFF)))
-            }
-            val callBorder = if (copied) Color(0x55FFFFFF) else Color(0x1EFFFFFF)
-            val callContent = if (copied) Color.White else Color(0x66FFFFFF)
-
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(callBg)
-                        .border(1.dp, callBorder, RoundedCornerShape(50))
+                        .background(Brush.horizontalGradient(listOf(AppColors.PurpleStart, AppColors.PurpleEnd)))
+                        .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(50))
                         .clickable {
                             if (!copied) {
-                                Toast.makeText(context, "Copy UPI ID first", Toast.LENGTH_SHORT).show()
-                                return@clickable
+                                copy(context, "UPI ID", payment.payeeId)
+                                copied = true
                             }
                             showConfirm = true
                         },
@@ -379,8 +346,8 @@ fun PaymentScreen(payment: UpiPayment, vm: UssdViewModel, onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        PhoneIcon(color = callContent, modifier = Modifier.size(18.dp))
-                        Text("Call *99#", color = callContent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        PhoneIcon(color = Color.White, modifier = Modifier.size(18.dp))
+                        Text("Call *99#", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 

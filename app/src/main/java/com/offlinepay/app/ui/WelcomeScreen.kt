@@ -10,11 +10,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -114,7 +116,7 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -144,43 +146,43 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Hero: title + text on the left, SIM illustration on the right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         buildAnnotatedString {
                             withStyle(SpanStyle(color = WInkDark)) { append("Welcome to\nOffline") }
                             withStyle(SpanStyle(color = WBrandPurple)) { append("Pay") }
                         },
-                        fontSize = 30.sp,
-                        lineHeight = 36.sp,
+                        fontSize = 26.sp,
+                        lineHeight = 31.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         "Bank payments without internet, using your bank-registered SIM. " +
                             "Your UPI PIN is only ever typed inside your phone's own USSD window.",
                         color = WInkMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp
+                        fontSize = 12.sp,
+                        lineHeight = 16.5.sp
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                SimHeroIllustration(modifier = Modifier.size(150.dp))
+                SimHeroIllustration(modifier = Modifier.size(112.dp))
             }
 
             // Feature strip
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(WLightCard)
-                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FeatureItem(Modifier.weight(1f), { SignalBarsIcon(modifier = Modifier.size(20.dp)) }, "Works on\nmobile network")
@@ -198,23 +200,23 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
                     .clip(cardShape)
                     .background(Color.White)
                     .border(1.dp, WLightBorder, cardShape)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconBox(size = 44) { SimCardIcon(color = WBrandPurple, modifier = Modifier.size(24.dp)) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IconBox(size = 38) { SimCardIcon(color = WBrandPurple, modifier = Modifier.size(21.dp)) }
                     Column {
                         Text(
                             if (single) "Is this SIM linked to your bank?" else "Which SIM is linked to your bank?",
                             color = WInkDark,
-                            fontSize = 17.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             if (single) "Make sure it is registered with your bank account."
                             else "Select the SIM registered with your bank account.",
                             color = WInkMuted,
-                            fontSize = 12.5.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -245,14 +247,14 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
                                 .background(if (selected) WSelectedFill else Color.White)
                                 .border(1.dp, if (selected) WBrandPurple.copy(alpha = 0.45f) else WLightBorder, shape)
                                 .clickable { chosenSub = sim.subscriptionId }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            IconBox(size = 48) { SimCardIcon(color = WBrandPurple, modifier = Modifier.size(26.dp)) }
+                            IconBox(size = 40) { SimCardIcon(color = WBrandPurple, modifier = Modifier.size(22.dp)) }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(sim.slotLabel, color = WInkDark, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                                Text(sim.carrier, color = WInkMuted, fontSize = 15.sp)
+                                Text(sim.slotLabel, color = WInkDark, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(sim.carrier, color = WInkMuted, fontSize = 13.5.sp)
                                 if (sim.mayNotSupportBanking) {
                                     Text(CarrierSupport.SHORT_WARNING, color = WWarnText, fontSize = 11.5.sp)
                                 }
@@ -271,19 +273,19 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
             }
 
             if (warn) {
-                val shape = RoundedCornerShape(16.dp)
+                val shape = RoundedCornerShape(14.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(shape)
                         .background(WWarnFill)
                         .border(1.dp, WWarnBorder, shape)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("This SIM may not work", color = WWarnText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(CarrierSupport.LONG_WARNING, color = WWarnText, fontSize = 12.5.sp, lineHeight = 18.sp)
-                    Text(CarrierSupport.ALTERNATIVE_HINT, color = WWarnText, fontSize = 12.5.sp, lineHeight = 18.sp)
+                    Text("This SIM may not work", color = WWarnText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(CarrierSupport.LONG_WARNING, color = WWarnText, fontSize = 11.5.sp, lineHeight = 15.5.sp)
+                    Text(CarrierSupport.ALTERNATIVE_HINT, color = WWarnText, fontSize = 11.5.sp, lineHeight = 15.5.sp)
                 }
             }
 
@@ -293,22 +295,26 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
                 showArrow = true
             ) { finish(saveChoice = true) }
 
-            TextButton(onClick = { finish(saveChoice = false) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Skip for now", color = WBrandPurple, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            TextButton(
+                onClick = { finish(saveChoice = false) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
+                contentPadding = PaddingValues(vertical = 4.dp)
+            ) {
+                Text("Skip for now", color = WBrandPurple, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
 
             // Note
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(WLightCard)
-                    .border(1.dp, WLightBorder, RoundedCornerShape(16.dp))
-                    .padding(14.dp),
+                    .border(1.dp, WLightBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                InfoCircleIcon(color = WBrandPurple, modifier = Modifier.size(26.dp))
+                InfoCircleIcon(color = WBrandPurple, modifier = Modifier.size(20.dp))
                 Text(
                     buildAnnotatedString {
                         withStyle(SpanStyle(color = WInkDark, fontWeight = FontWeight.Bold)) { append("Note: ") }
@@ -316,11 +322,10 @@ fun WelcomeScreen(vm: UssdViewModel, onDone: () -> Unit) {
                         withStyle(SpanStyle(color = WBrandPurple, fontWeight = FontWeight.Bold)) { append("Bank SIM") }
                         withStyle(SpanStyle(color = WInkMuted)) { append(" card in the app.") }
                     },
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
                 )
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -355,12 +360,12 @@ private fun wordmark() = buildAnnotatedString {
 @Composable
 private fun FeatureItem(modifier: Modifier, icon: @Composable () -> Unit, label: String) {
     Row(
-        modifier = modifier.padding(horizontal = 6.dp),
+        modifier = modifier.padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         icon()
-        Text(label, color = WInkDark, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = WInkDark, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -381,14 +386,14 @@ private fun GradientButton(label: String, enabled: Boolean, showArrow: Boolean, 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(46.dp)
             .alpha(if (enabled) 1f else 0.45f)
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(23.dp))
             .background(Brush.horizontalGradient(listOf(AppColors.PurpleStart, AppColors.PurpleEnd)))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         if (showArrow) {
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 22.dp)) {
                 ChevronRightIcon(color = Color.White, modifier = Modifier.size(22.dp))
